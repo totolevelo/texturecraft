@@ -278,8 +278,9 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         },
     );
 
-    let jitter_fields =
-        |settings: &BrushSettings| (settings.jitter_size, settings.jitter_flow, settings.jitter_angle, settings.jitter_position, settings.normal_tilt);
+    let jitter_fields = |settings: &BrushSettings| {
+        (settings.jitter_size, settings.jitter_flow, settings.jitter_angle, settings.jitter_position, settings.normal_tilt, settings.normal_flatten)
+    };
     band(
         ui,
         &queue,
@@ -289,7 +290,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         json!({
             "jitterSize": percent(defaults.jitter_size), "jitterFlow": percent(defaults.jitter_flow),
             "jitterAngle": percent(defaults.jitter_angle), "jitterPosition": percent(defaults.jitter_position),
-            "normalTilt": defaults.normal_tilt,
+            "normalTilt": defaults.normal_tilt, "normalFlatten": percent(defaults.normal_flatten),
         }),
         |ui| {
             // The dab strip on a well; `Fill` takes the strip's height from the picture's own aspect
@@ -312,6 +313,22 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
                     range: wide(NORMAL_TILT),
                     step: 1.0,
                     unit: Some(UnitKind::Degrees),
+                    enabled: paints_normal,
+                    why_off: Some("Applies only while the brush paints the Normal channel"),
+                    pen: None,
+                    send: &send,
+                },
+            );
+            let send = |value: f64| json!({"normalFlatten": value});
+            slider(
+                ui,
+                &queue,
+                SliderRow {
+                    label: "Normal Flatten",
+                    value: percent(brush.normal_flatten),
+                    range: wide(FRACTION_PERCENT),
+                    step: 1.0,
+                    unit: Some(UnitKind::Percent),
                     enabled: paints_normal,
                     why_off: Some("Applies only while the brush paints the Normal channel"),
                     pen: None,

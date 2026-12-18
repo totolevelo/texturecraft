@@ -317,6 +317,11 @@ pub struct BrushSettings {
     /// catches the light on its own (see [`crate::stroke_normal`]).
     #[serde(default)]
     pub normal_tilt: f32,
+    /// How much each stroke paints one flat facet (0..1): at 1 every texel of the stroke keeps
+    /// the stroke's world direction instead of following the surface (see
+    /// [`crate::stroke_normal::flatten_normal`]).
+    #[serde(default)]
+    pub normal_flatten: f32,
     pub alpha: BrushAlpha,
     /// Image resource used as the stamp shape instead of `alpha` (grayscale, rotated with the stamp).
     #[serde(default)]
@@ -360,6 +365,7 @@ impl Default for BrushSettings {
             jitter_flow: 0.0,
             jitter_position: 0.0,
             normal_tilt: 0.0,
+            normal_flatten: 0.0,
             alpha: BrushAlpha::Round,
             alpha_image: None,
             alpha_library: None,
@@ -412,6 +418,7 @@ impl BrushSettings {
             jitter_flow: clamp_finite(self.jitter_flow, 0.0, 1.0, 0.0),
             jitter_position: clamp_finite(self.jitter_position, 0.0, 4.0, 0.0),
             normal_tilt: clamp_finite(self.normal_tilt, 0.0, MAX_STROKE_NORMAL_TILT_DEGREES, 0.0),
+            normal_flatten: clamp_finite(self.normal_flatten, 0.0, 1.0, 0.0),
             depth: clamp_finite(self.depth, 0.05, 4.0, 1.0),
             alpha_params: self.alpha_params.sanitized(),
             alpha_library_params: self.library_alpha().map(|alpha| alpha.sanitized_parameters(&self.alpha_library_params)).unwrap_or_default(),

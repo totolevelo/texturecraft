@@ -11,7 +11,7 @@ use texturecraft_paint::{
     CommitSource, PickCtx, Pickup, PickupMode, RasterCtx, Shape, Staging, Stamp, Stroke, StrokeCanvas, SurfaceHit, commit_layer, commit_mask, pick,
     pick_filtered, tilt_normal,
 };
-use texturecraft_texel::{TILE, TILE_AREA};
+use texturecraft_texel::{TILE, TILE_AREA, TileImage};
 
 use crate::brush_device::{BrushTiles, DeviceStroke, DeviceStrokePreview, ProjectedTiles};
 use crate::path_tool::SurfaceSample;
@@ -816,7 +816,7 @@ impl Session {
         let gbuf = self.caches.get(ts).map(|c| c.gbuf.clone());
         let pixels = &self.doc.pixels;
         let mut staging = std::mem::take(&mut stroke.staging);
-        with_commit_source(stroke, gbuf.as_deref(), &self.mesh, &recent, None, |src| match paint_target {
+        with_commit_source(stroke, gbuf.as_deref(), &self.mesh, &recent, None, None, |src| match paint_target {
             PaintTarget::Layer(id) => staging.stage_layer(pixels, id, &stroke.values, &src),
             PaintTarget::Mask(effect) => staging.stage_mask(pixels, effect, &stroke.mask_gray, &src),
         });
@@ -984,7 +984,7 @@ impl Session {
         let size = (stroke.canvas.alpha.width(), stroke.canvas.alpha.height());
         let mut pixels = self.doc.pixels.clone();
         let mut staging = stroke.staging.snapshot(touched);
-        with_commit_source(stroke, None, &self.mesh, touched, None, |source| match stroke.target {
+        with_commit_source(stroke, None, &self.mesh, touched, None, None, |source| match stroke.target {
             Some(PaintTarget::Layer(id)) => commit_layer(&mut pixels, id, size, &stroke.values, source, &mut staging),
             Some(PaintTarget::Mask(id)) => commit_mask(&mut pixels, id, size, &stroke.mask_gray, source, &mut staging),
             None => {}
@@ -1062,7 +1062,7 @@ impl Session {
         }
 
         let gbuf = self.caches.get(stroke.ts).map(|c| c.gbuf.clone());
-        if stroke.stencil.is_some() && !with_commit_source(&stroke, gbuf.as_deref(), &self.mesh, &stroke.canvas.dirty, None, stencil_allows_stroke) {
+        if stroke.stencil.is_some() && !with_commit_source(&stroke, gbuf.as_deref(), &self.mesh, &stroke.canvas.dirty, None, None, stencil_allows_stroke) {
             self.mark_painted(stroke.ts, stroke.target, stroke.canvas.dirty.iter().copied(), false);
             self.discard_unused_stroke_mask(&stroke);
             return Ok(());
@@ -1070,8 +1070,13 @@ impl Session {
 
         let mesh = self.mesh.clone();
         let mut staging = std::mem::take(&mut stroke.staging);
+        let flattened = flattened_carried(&stroke, gbuf.as_deref(), &mesh);
+        if flattened.is_some() {
+            // Tiles staged while drawing blended the stroke's one normal, not the flattened ones
+            staging = Default::default();
+        }
         let Some(target) = stroke.target else {
-            with_commit_source(&stroke, gbuf.as_deref(), &mesh, &stroke.canvas.dirty, None, |src| self.commit_quick_mask(stroke.ts, size, src));
+            with_commit_source(&stroke, gbuf.as_deref(), &mesh, &stroke.canvas.dirty, None, None, |src| self.commit_quick_mask(stroke.ts, size, src));
             return Ok(());
         };
 
@@ -1080,7 +1085,7 @@ impl Session {
         let rollback = (batched_projection && self.revision != stroke.start_revision).then(|| self.doc.pixels.clone());
         let pixels = &mut self.doc.pixels;
         let mut commit = |tiles: &BrushTiles, projection: Option<&ProjectedTiles>| {
-            with_commit_source(&stroke, gbuf.as_deref(), &mesh, tiles, projection, |src| match target {
+            with_commit_source(&stroke, gbuf.as_deref(), &mesh, tiles, projection, flattened.as_ref(), |src| match target {
                 PaintTarget::Layer(id) => commit_layer(pixels, id, size, &stroke.values, src, &mut staging),
                 PaintTarget::Mask(eid) => commit_mask(pixels, eid, size, &stroke.mask_gray, src, &mut staging),
             });
@@ -1473,6 +1478,7 @@ fn with_commit_source<R>(
     mesh: &texturecraft_geom::Mesh,
     tiles: &BTreeSet<(u32, u32)>,
     projection: Option<&ProjectedTiles>,
+    carried_override: Option<&BTreeMap<Channel, TileImage>>,
     f: impl FnOnce(CommitSource) -> R,
 ) -> R {
     let stencil_fn = |x: u32, y: u32| -> Option<(Option<[f32; 3]>, f32)> {
@@ -1493,7 +1499,7 @@ fn with_commit_source<R>(
     };
     let per_texel: Option<texturecraft_paint::TexelFn> = if stroke.stencil.is_some() { Some(&stencil_fn) } else { None };
 
-    let carried = stroke.canvas.pickup.as_ref().map(|pickup| &pickup.values);
+    let carried = carried_override.or_else(|| stroke.canvas.pickup.as_ref().map(|pickup| &pickup.values));
     let carried_mask = stroke.canvas.pickup.as_ref().and_then(|pickup| pickup.mask_values());
     let carried_alpha = stroke.canvas.pickup.as_ref().and_then(|pickup| pickup.channel_alphas());
     f(CommitSource {
@@ -1506,6 +1512,31 @@ fn with_commit_source<R>(
         carried_alpha,
         carried_mask,
     })
+}
+
+/// With Normal Flatten, what a layer stroke carries: its pickup's values, if any, and its normal
+/// channels flattened per texel (see [`texturecraft_paint::flattened_normals`]). None without.
+fn flattened_carried(
+    stroke: &ActiveStroke,
+    gbuffer: Option<&texturecraft_geom::UvGBuffer>,
+    mesh: &texturecraft_geom::Mesh,
+) -> Option<BTreeMap<Channel, TileImage>> {
+    let amount = stroke.stroke.settings.normal_flatten;
+    if amount.is_nan() || amount <= 0.0 || stroke.erase || !matches!(stroke.target, Some(PaintTarget::Layer(_))) {
+        return None;
+    }
+
+    let gbuffer = gbuffer?;
+    let mut carried = stroke.canvas.pickup.as_ref().map(|pickup| pickup.values.clone()).unwrap_or_default();
+    let mut flattened = false;
+    for channel in [Channel::Normal, Channel::CoatNormal] {
+        let Some(value) = stroke.values.get(&channel) else { continue };
+        if let Some(image) = texturecraft_paint::flattened_normals(gbuffer, mesh, &stroke.canvas.alpha, &stroke.canvas.dirty, *value, amount) {
+            carried.insert(channel, image);
+            flattened = true;
+        }
+    }
+    flattened.then_some(carried)
 }
 
 fn remove_stroke_mask_effect(project: &mut texturecraft_core::Project, before: &texturecraft_core::Project, effect: LayerId) -> Option<LayerId> {

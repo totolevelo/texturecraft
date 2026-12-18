@@ -22,7 +22,7 @@ impl BrushPreset {
 }
 
 /// `brush` with the stroke of `from` (shape, flow, opacity, spacing, hardness, angle, path
-/// following, jitters, normal tilt and the alpha's parameters): what a preset sets.
+/// following, jitters, normal tilt and flatten and the alpha's parameters): what a preset sets.
 pub fn with_stroke_of(brush: &BrushSettings, from: &BrushSettings) -> BrushSettings {
     BrushSettings {
         flow: from.flow,
@@ -37,6 +37,7 @@ pub fn with_stroke_of(brush: &BrushSettings, from: &BrushSettings) -> BrushSetti
         jitter_flow: from.jitter_flow,
         jitter_position: from.jitter_position,
         normal_tilt: from.normal_tilt,
+        normal_flatten: from.normal_flatten,
         alpha: from.alpha,
         alpha_image: from.alpha_image.clone(),
         alpha_library: from.alpha_library.clone(),

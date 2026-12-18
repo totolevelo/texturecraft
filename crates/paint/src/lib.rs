@@ -39,5 +39,5 @@ pub use raster::{
 };
 pub use stamp_source::StampSource;
 pub use stroke::{PickCtx, Stamp, Stroke, SurfaceHit, nearest_surface_filtered, pick, pick_filtered};
-pub use stroke_normal::{MAX_STROKE_NORMAL_TILT_DEGREES, tilt_normal};
+pub use stroke_normal::{MAX_STROKE_NORMAL_TILT_DEGREES, TangentFrame, flatten_normal, flattened_normals, stroke_frame, tilt_normal};
 pub use visibility::{DepthRaster, EyeDepth, screen_point};
