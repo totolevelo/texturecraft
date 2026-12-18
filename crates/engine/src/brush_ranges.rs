@@ -27,6 +27,9 @@ pub const FRACTION_PERCENT: RangeInclusive<f32> = 0.0..=100.0;
 /// What Angle may be, in degrees
 pub const ANGLE: RangeInclusive<f32> = -180.0..=180.0;
 
+/// Normal tilt's track, in degrees (each stroke turns its painted normal by up to this much)
+pub const NORMAL_TILT: RangeInclusive<f32> = 0.0..=texturecraft_paint::MAX_STROKE_NORMAL_TILT_DEGREES;
+
 /// What each Angle fade limit may be, in degrees
 pub const ANGLE_FADE: RangeInclusive<f32> = 0.0..=90.0;
 

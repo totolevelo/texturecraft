@@ -22,8 +22,9 @@ use craft::ui::text::TextField;
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::brush_ranges::{
-    ANGLE, ANGLE_FADE, FRACTION_PERCENT, MAX_BRUSH_SIZE, PERCENT, POSITION_JITTER_PERCENT, SIZE_PERCENT, SPACING_PERCENT, STAMP_DEPTH,
+    ANGLE, ANGLE_FADE, FRACTION_PERCENT, MAX_BRUSH_SIZE, NORMAL_TILT, PERCENT, POSITION_JITTER_PERCENT, SIZE_PERCENT, SPACING_PERCENT, STAMP_DEPTH,
 };
+use texturecraft_engine::core::Channel;
 use texturecraft_engine::paint::presets::PRESETS;
 use texturecraft_engine::paint::{Alignment, BrushSettings, StampBlending};
 
@@ -169,6 +170,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     let image = app.session.tool.brush.alpha_image.as_ref().and_then(|name| app.session.images.get(name)).cloned();
     let brush = app.session.tool.brush.clone();
     let defaults = BrushSettings::default();
+    let paints_normal = [Channel::Normal, Channel::CoatNormal].iter().any(|channel| app.session.tool.enabled.contains(channel));
     let queue = Queue::default();
     let thumbs = &app.thumbs;
 
@@ -276,7 +278,8 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         },
     );
 
-    let jitter_fields = |settings: &BrushSettings| (settings.jitter_size, settings.jitter_flow, settings.jitter_angle, settings.jitter_position);
+    let jitter_fields =
+        |settings: &BrushSettings| (settings.jitter_size, settings.jitter_flow, settings.jitter_angle, settings.jitter_position, settings.normal_tilt);
     band(
         ui,
         &queue,
@@ -286,6 +289,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         json!({
             "jitterSize": percent(defaults.jitter_size), "jitterFlow": percent(defaults.jitter_flow),
             "jitterAngle": percent(defaults.jitter_angle), "jitterPosition": percent(defaults.jitter_position),
+            "normalTilt": defaults.normal_tilt,
         }),
         |ui| {
             // The dab strip on a well; `Fill` takes the strip's height from the picture's own aspect
@@ -298,6 +302,22 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
             percent_slider(ui, &queue, "Flow Jitter", "jitterFlow", brush.jitter_flow, FRACTION_PERCENT);
             percent_slider(ui, &queue, "Angle Jitter", "jitterAngle", brush.jitter_angle, FRACTION_PERCENT);
             percent_slider(ui, &queue, "Position Jitter", "jitterPosition", brush.jitter_position, POSITION_JITTER_PERCENT);
+            let send = |value: f64| json!({"normalTilt": value});
+            slider(
+                ui,
+                &queue,
+                SliderRow {
+                    label: "Normal Tilt",
+                    value: f64::from(brush.normal_tilt),
+                    range: wide(NORMAL_TILT),
+                    step: 1.0,
+                    unit: Some(UnitKind::Degrees),
+                    enabled: paints_normal,
+                    why_off: Some("Applies only while the brush paints the Normal channel"),
+                    pen: None,
+                    send: &send,
+                },
+            );
         },
     );
 

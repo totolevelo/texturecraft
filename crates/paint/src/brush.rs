@@ -11,6 +11,7 @@ pub use crate::stamp_blending::StampBlending;
 
 use crate::alpha_params::AlphaParams;
 use crate::alphas::{self, AlphaImage, LibraryAlpha, LibraryAlphaParams};
+use crate::stroke_normal::MAX_STROKE_NORMAL_TILT_DEGREES;
 
 /// How the stamp plane is oriented.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -312,6 +313,10 @@ pub struct BrushSettings {
     pub jitter_flow: f32,
     /// Position jitter as a fraction of the radius.
     pub jitter_position: f32,
+    /// Largest turn (degrees) of the painted normal, drawn once per stroke, so each stroke
+    /// catches the light on its own (see [`crate::stroke_normal`]).
+    #[serde(default)]
+    pub normal_tilt: f32,
     pub alpha: BrushAlpha,
     /// Image resource used as the stamp shape instead of `alpha` (grayscale, rotated with the stamp).
     #[serde(default)]
@@ -354,6 +359,7 @@ impl Default for BrushSettings {
             jitter_angle: 0.0,
             jitter_flow: 0.0,
             jitter_position: 0.0,
+            normal_tilt: 0.0,
             alpha: BrushAlpha::Round,
             alpha_image: None,
             alpha_library: None,
@@ -405,6 +411,7 @@ impl BrushSettings {
             jitter_angle: clamp_finite(self.jitter_angle, 0.0, 1.0, 0.0),
             jitter_flow: clamp_finite(self.jitter_flow, 0.0, 1.0, 0.0),
             jitter_position: clamp_finite(self.jitter_position, 0.0, 4.0, 0.0),
+            normal_tilt: clamp_finite(self.normal_tilt, 0.0, MAX_STROKE_NORMAL_TILT_DEGREES, 0.0),
             depth: clamp_finite(self.depth, 0.05, 4.0, 1.0),
             alpha_params: self.alpha_params.sanitized(),
             alpha_library_params: self.library_alpha().map(|alpha| alpha.sanitized_parameters(&self.alpha_library_params)).unwrap_or_default(),

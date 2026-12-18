@@ -9,7 +9,7 @@ use texturecraft_core::{BlendMode, Channel, Effect, EffectKind, LayerId, LayerKi
 use texturecraft_geom::glam::Vec2;
 use texturecraft_paint::{
     CommitSource, PickCtx, Pickup, PickupMode, RasterCtx, Shape, Staging, Stamp, Stroke, StrokeCanvas, SurfaceHit, commit_layer, commit_mask, pick,
-    pick_filtered,
+    pick_filtered, tilt_normal,
 };
 use texturecraft_texel::{TILE, TILE_AREA};
 
@@ -213,11 +213,16 @@ impl Session {
             }
             PaintTarget::Mask(_) => BTreeSet::new(),
         };
+        // One tilt per stroke: the document revision changes with every stroke and replays keep the recorded values
+        let tilt_seed = self.revision as u32;
         self.tool
             .values
             .iter()
             .filter(|(c, _)| self.tool.enabled.contains(c) && set.has_channel(**c) && layer_channels.contains(c))
-            .map(|(c, v)| (*c, *v))
+            .map(|(c, v)| match c {
+                Channel::Normal | Channel::CoatNormal => (*c, tilt_normal(*v, self.tool.brush.normal_tilt, tilt_seed)),
+                _ => (*c, *v),
+            })
             .collect()
     }
 
